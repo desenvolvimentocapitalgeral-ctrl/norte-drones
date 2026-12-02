@@ -1,0 +1,59 @@
+{
+  "tasks": [
+    {
+      "id": "seed_1",
+      "title": "Definir logo e paleta de cores",
+      "description": "Nova identidade visual aplicada no site e no admin.",
+      "status": "realizado",
+      "category": "Site",
+      "priority": "alta",
+      "dueDate": "",
+      "createdAt": "2026-11-01T12:00:00.000Z",
+      "completedAt": "2026-11-20T12:00:00.000Z"
+    },
+    {
+      "id": "seed_2",
+      "title": "Publicar site institucional no Netlify",
+      "description": "",
+      "status": "realizado",
+      "category": "Site",
+      "priority": "alta",
+      "dueDate": "",
+      "createdAt": "2026-11-01T12:00:00.000Z",
+      "completedAt": "2026-11-25T12:00:00.000Z"
+    },
+    {
+      "id": "seed_3",
+      "title": "Cadastrar WhatsApp e telefone nas Premissas",
+      "description": "Necessário para o QR code dos posts.",
+      "status": "em-andamento",
+      "category": "Comercial",
+      "priority": "alta",
+      "dueDate": "",
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "completedAt": ""
+    },
+    {
+      "id": "seed_4",
+      "title": "Criar post de aplicação de defensivos",
+      "description": "",
+      "status": "a-realizar",
+      "category": "Post",
+      "priority": "media",
+      "dueDate": "",
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "completedAt": ""
+    },
+    {
+      "id": "seed_5",
+      "title": "Gravar vídeo curto de operação do drone",
+      "description": "",
+      "status": "a-realizar",
+      "category": "Vídeo",
+      "priority": "baixa",
+      "dueDate": "",
+      "createdAt": "2026-12-01T12:00:00.000Z",
+      "completedAt": ""
+    }
+  ]
+}

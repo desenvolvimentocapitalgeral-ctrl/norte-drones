@@ -20,6 +20,7 @@ import { PhotoPicker, resolvePhotoSrc, type PhotoSource } from "./PhotoPicker";
 import { shareOrDownloadFile, dataUrlToBlob } from "./shareFile";
 import { usePhotoAdjust, useLogoAdjust } from "./usePhotoAdjust";
 import { formatPhoneBR } from "./phoneFormat";
+import { TemplatePicker } from "./TemplatePicker";
 
 export function PostGenerator({
   siteImages,
@@ -115,7 +116,7 @@ export function PostGenerator({
             qrCode = await loadQrCode(link);
           } else if (!cancelled) {
             setError(
-              "Cadastre o número de WhatsApp na aba Contatos pra gerar o QR code."
+              "Cadastre o número de WhatsApp em Premissas pra gerar o QR code."
             );
           }
         }
@@ -422,22 +423,7 @@ export function PostGenerator({
 
         <div>
           <p className="mb-2 text-sm font-medium text-nd-graphite">Modelo</p>
-          <div className="flex flex-wrap gap-2">
-            {TEMPLATES.map((t) => (
-              <button
-                key={t.key}
-                type="button"
-                onClick={() => setTemplate(t.key)}
-                className={`rounded-full px-4 py-2 text-sm font-medium transition ${
-                  template === t.key
-                    ? "bg-nd-green-dark text-white"
-                    : "bg-black/5 text-nd-graphite hover:bg-black/10"
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+          <TemplatePicker templates={TEMPLATES} value={template} onChange={setTemplate} />
         </div>
 
         <div className="rounded-xl bg-black/[0.03] p-4">
@@ -463,7 +449,7 @@ export function PostGenerator({
           <p className="mt-2 text-xs leading-relaxed text-nd-graphite/50">
             Preenchendo o telefone, aparece um cartãozinho com ícone do
             WhatsApp, o número e um QR Code que aponta direto pra esse
-            número — independente do telefone cadastrado em Contatos. Deixe
+            número — independente do telefone cadastrado em Premissas. Deixe
             em branco pra não aparecer nada.
           </p>
         </div>

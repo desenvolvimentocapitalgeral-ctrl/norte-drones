@@ -1,12 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { SiteContacts } from "@/lib/content-store";
-import { SITE_IMAGE_FIELDS, SiteImageKey } from "@/lib/site-image-fields";
+import type { SiteImageKey } from "@/lib/site-image-fields";
+import type { KanbanTask } from "@/lib/kanban-types";
+import type { FinanceEntry } from "@/lib/finance-types";
+import { FinancePanel } from "./FinancePanel";
 import { PostGenerator } from "./PostGenerator";
 import { VideoGenerator } from "./VideoGenerator";
-import { formatPhoneBR } from "./phoneFormat";
+import { KanbanBoard } from "./KanbanBoard";
+import { Overview } from "./Overview";
+import { PremissasPanel } from "./PremissasPanel";
+import { ImagesPanel } from "./ImagesPanel";
+import { PageHeader } from "./ui";
 
 const EMPTY: SiteContacts = {
   whatsappNumber: "",
@@ -19,14 +26,51 @@ const EMPTY: SiteContacts = {
   areaServed: "",
 };
 
-const TABS = [
-  { key: "contatos", label: "Contatos" },
-  { key: "imagens", label: "Imagens" },
-  { key: "posts", label: "Posts" },
-  { key: "video", label: "Vídeo" },
-] as const;
+type TabKey = "visao-geral" | "kanban" | "financeiro" | "posts" | "video" | "imagens" | "premissas";
 
-type TabKey = (typeof TABS)[number]["key"];
+const NAV: { group: string; items: { key: TabKey; label: string; icon: string }[] }[] = [
+  {
+    group: "Gestão",
+    items: [
+      { key: "visao-geral", label: "Visão geral", icon: "M3 12 12 4l9 8M5 10v10h5v-6h4v6h5V10" },
+      { key: "kanban", label: "Kanban", icon: "M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z" },
+    ],
+  },
+  {
+    group: "Financeiro",
+    items: [{ key: "financeiro", label: "Lançamentos", icon: "M4 7h16v12H4zM4 11h16M8 15h3" }],
+  },
+  {
+    group: "Conteúdo",
+    items: [
+      { key: "posts", label: "Posts", icon: "M4 5h16v14H4zM4 15l5-4 4 3 3-2 4 3" },
+      { key: "video", label: "Vídeo", icon: "M3 6h12v12H3zM15 10l6-3v10l-6-3" },
+      { key: "imagens", label: "Imagens", icon: "M4 4h16v16H4zM8 10a1.5 1.5 0 1 0 0-.01M4 17l5-5 4 4 3-3 4 4" },
+    ],
+  },
+  {
+    group: "Configurações",
+    items: [{ key: "premissas", label: "Premissas", icon: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" }],
+  },
+];
+
+const TITLES: Record<TabKey, string> = {
+  "visao-geral": "Visão geral",
+  kanban: "Kanban",
+  financeiro: "Financeiro",
+  posts: "Posts",
+  video: "Vídeo",
+  imagens: "Imagens",
+  premissas: "Premissas",
+};
+
+function NavIcon({ d }: { d: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className="h-[18px] w-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d={d} />
+    </svg>
+  );
+}
 
 export default function AdminDashboard({
   siteImages,
@@ -34,27 +78,60 @@ export default function AdminDashboard({
   siteImages: Record<SiteImageKey, string>;
 }) {
   const router = useRouter();
-  const [tab, setTab] = useState<TabKey>("contatos");
+  const [tab, setTabState] = useState<TabKey>("visao-geral");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [saved, setSaved] = useState<SiteContacts>(EMPTY);
   const [form, setForm] = useState<SiteContacts>(EMPTY);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: "ok" | "error"; text: string } | null>(null);
+  const [tasks, setTasks] = useState<KanbanTask[]>([]);
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const saveSeq = useRef(0);
+  const [entries, setEntries] = useState<FinanceEntry[]>([]);
+  const [finSaveState, setFinSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const finSeq = useRef(0);
+  const [openTabs, setOpenTabs] = useState<TabKey[]>(["visao-geral"]);
+  const [collapsed, setCollapsed] = useState(false);
+  const [menuQuery, setMenuQuery] = useState("");
+  const [now, setNow] = useState("");
+
+  const setTab = useCallback((t: TabKey) => {
+    setTabState(t);
+    setOpenTabs((o) => (o.includes(t) ? o : [...o, t]));
+    setMenuOpen(false);
+    try {
+      window.history.replaceState(null, "", `#${t}`);
+    } catch {}
+    window.scrollTo({ top: 0 });
+  }, []);
 
   useEffect(() => {
-    fetch("/api/admin/content")
-      .then((res) => res.json())
-      .then((data) => {
-        if (data?.contacts) setForm(data.contacts);
+    const h = window.location.hash.replace("#", "") as TabKey;
+    if (h in TITLES) {
+      setTabState(h);
+      setOpenTabs((o) => (o.includes(h) ? o : [...o, h]));
+    }
+    const tick = () => setNow(new Date().toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }));
+    tick();
+    setInterval(tick, 30000);
+    Promise.all([
+      fetch("/api/admin/content").then((r) => r.json()),
+      fetch("/api/admin/kanban").then((r) => r.json()),
+      fetch("/api/admin/finance").then((r) => r.json()),
+    ])
+      .then(([content, kanban, finance]) => {
+        if (finance?.entries) setEntries(finance.entries);
+        if (content?.contacts) {
+          setSaved(content.contacts);
+          setForm(content.contacts);
+        }
+        if (kanban?.tasks) setTasks(kanban.tasks);
       })
       .finally(() => setLoading(false));
   }, []);
 
-  function update<K extends keyof SiteContacts>(key: K, value: SiteContacts[K]) {
-    setForm((prev) => ({ ...prev, [key]: value }));
-  }
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSaveContacts() {
     setSaving(true);
     setMessage(null);
     try {
@@ -68,13 +145,49 @@ export default function AdminDashboard({
         setMessage({ type: "error", text: data.error || "Erro ao salvar." });
         return;
       }
+      setSaved(data.content.contacts);
       setForm(data.content.contacts);
-      setMessage({ type: "ok", text: "Contatos atualizados com sucesso." });
+      setMessage({ type: "ok", text: "Premissas atualizadas com sucesso." });
+      setTimeout(() => setMessage(null), 4000);
     } catch {
       setMessage({ type: "error", text: "Erro de conexão ao salvar." });
     } finally {
       setSaving(false);
     }
+  }
+
+  function handleTasksChange(next: KanbanTask[]) {
+    setTasks(next);
+    setSaveState("saving");
+    const seq = ++saveSeq.current;
+    fetch("/api/admin/kanban", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tasks: next }),
+    })
+      .then((r) => {
+        if (seq !== saveSeq.current) return;
+        setSaveState(r.ok ? "saved" : "error");
+        if (r.ok) setTimeout(() => seq === saveSeq.current && setSaveState("idle"), 2500);
+      })
+      .catch(() => seq === saveSeq.current && setSaveState("error"));
+  }
+
+  function handleEntriesChange(next: FinanceEntry[]) {
+    setEntries(next);
+    setFinSaveState("saving");
+    const seq = ++finSeq.current;
+    fetch("/api/admin/finance", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ entries: next }),
+    })
+      .then((r) => {
+        if (seq !== finSeq.current) return;
+        setFinSaveState(r.ok ? "saved" : "error");
+        if (r.ok) setTimeout(() => seq === finSeq.current && setFinSaveState("idle"), 2500);
+      })
+      .catch(() => seq === finSeq.current && setFinSaveState("error"));
   }
 
   async function handleLogout() {
@@ -87,248 +200,174 @@ export default function AdminDashboard({
     return <div className="p-8 text-sm text-nd-graphite/60">Carregando…</div>;
   }
 
-  return (
-    <div className="mx-auto max-w-3xl px-6 py-12">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-extrabold text-nd-green-dark">
-            Painel administrativo
-          </h1>
-          <p className="mt-1 text-sm text-nd-graphite/70">
-            Atualize os contatos, as imagens e gere posts para redes sociais.
-          </p>
-        </div>
-        <button
-          onClick={handleLogout}
-          className="rounded-full border border-black/10 px-4 py-2 text-sm font-medium text-nd-graphite hover:bg-black/5"
-        >
-          Sair
-        </button>
-      </div>
+  const q = menuQuery.trim().toLowerCase();
+  const pending = tasks.filter((t) => t.status !== "realizado").length;
 
-      <div className="mt-6 flex gap-1 rounded-full bg-black/5 p-1 text-sm font-medium">
-        {TABS.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            onClick={() => setTab(t.key)}
-            className={`flex-1 rounded-full px-4 py-2 transition ${
-              tab === t.key
-                ? "bg-white text-nd-green-dark shadow-sm"
-                : "text-nd-graphite/60 hover:text-nd-graphite"
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      {tab === "contatos" && (
-      <form onSubmit={handleSubmit} className="mt-8 space-y-6 rounded-2xl bg-white p-8 shadow-card ring-1 ring-black/5">
-        <Field
-          label="Número de WhatsApp (com DDI e DDD, apenas números)"
-          placeholder="Ex.: 5563999999999"
-          value={form.whatsappNumber}
-          onChange={(v) => update("whatsappNumber", v)}
-        />
-        <Field
-          label="Mensagem padrão do WhatsApp"
-          placeholder="Olá! Vim pelo site da Norte Drones..."
-          value={form.whatsappMessage}
-          onChange={(v) => update("whatsappMessage", v)}
-          textarea
-        />
-        <Field
-          label="Telefone"
-          placeholder="(63) 99999-9999"
-          value={form.phone}
-          onChange={(v) => update("phone", formatPhoneBR(v))}
-        />
-        <Field
-          label="E-mail"
-          placeholder="contato@nortedrones.com.br"
-          type="email"
-          value={form.email}
-          onChange={(v) => update("email", v)}
-        />
-        <Field
-          label="Instagram (usuário)"
-          placeholder="@nortedrones"
-          value={form.instagramHandle}
-          onChange={(v) => update("instagramHandle", v)}
-        />
-        <Field
-          label="Instagram (link completo)"
-          placeholder="https://instagram.com/nortedrones"
-          value={form.instagramUrl}
-          onChange={(v) => update("instagramUrl", v)}
-        />
-        <Field
-          label="Endereço"
-          placeholder="Porto Nacional - TO"
-          value={form.address}
-          onChange={(v) => update("address", v)}
-        />
-        <Field
-          label="Área de atuação (texto exibido no site)"
-          placeholder="Porto Nacional, Palmas e região (Tocantins)"
-          value={form.areaServed}
-          onChange={(v) => update("areaServed", v)}
-        />
-
-        {message && (
-          <p
-            className={`text-sm font-medium ${
-              message.type === "ok" ? "text-nd-green" : "text-red-600"
-            }`}
-          >
-            {message.text}
-          </p>
-        )}
-
-        <button
-          type="submit"
-          disabled={saving}
-          className="rounded-full bg-nd-green-dark px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-nd-green disabled:opacity-60"
-        >
-          {saving ? "Salvando..." : "Salvar alterações"}
-        </button>
-      </form>
-      )}
-
-      {tab === "imagens" && (
-      <div className="mt-8 rounded-2xl bg-white p-8 shadow-card ring-1 ring-black/5">
-        <h2 className="text-lg font-bold text-nd-green-dark">Imagens do site</h2>
-        <p className="mt-1 text-sm text-nd-graphite/70">
-          Envie uma nova imagem para substituir a atual. A troca aparece no
-          site após a página recarregar.
-        </p>
-        <div className="mt-6 space-y-6">
-          {SITE_IMAGE_FIELDS.map((field) => (
-            <ImageUploader key={field.key} imageKey={field.key} label={field.label} accept={field.accept} />
-          ))}
-        </div>
-      </div>
-      )}
-
-      {tab === "posts" && (
-        <div className="mt-8">
-          <PostGenerator siteImages={siteImages} contacts={form} />
-        </div>
-      )}
-
-      {tab === "video" && (
-        <div className="mt-8">
-          <VideoGenerator siteImages={siteImages} contacts={form} />
-        </div>
-      )}
-    </div>
-  );
-}
-
-function ImageUploader({
-  imageKey,
-  label,
-  accept,
-}: {
-  imageKey: string;
-  label: string;
-  accept: string;
-}) {
-  const [uploading, setUploading] = useState(false);
-  const [message, setMessage] = useState<{ type: "ok" | "error"; text: string } | null>(null);
-
-  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-
-    setUploading(true);
-    setMessage(null);
-    try {
-      const formData = new FormData();
-      formData.append("key", imageKey);
-      formData.append("file", file);
-      const res = await fetch("/api/admin/images", {
-        method: "POST",
-        body: formData,
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setMessage({ type: "error", text: data.error || "Erro ao enviar imagem." });
-        return;
-      }
-      setMessage({ type: "ok", text: "Imagem atualizada com sucesso." });
-    } catch {
-      setMessage({ type: "error", text: "Erro de conexão ao enviar imagem." });
-    } finally {
-      setUploading(false);
-    }
+  function closeTab(t: TabKey) {
+    const rest = openTabs.filter((x) => x !== t);
+    setOpenTabs(rest);
+    if (tab === t) setTab(rest[rest.length - 1] ?? "visao-geral");
   }
 
-  return (
-    <div className="flex flex-col gap-2 border-b border-black/5 pb-6 last:border-none last:pb-0 sm:flex-row sm:items-center sm:justify-between">
-      <div>
-        <p className="text-sm font-medium text-nd-graphite">{label}</p>
-        {message && (
-          <p
-            className={`mt-1 text-xs font-medium ${
-              message.type === "ok" ? "text-nd-green" : "text-red-600"
-            }`}
-          >
-            {message.text}
-          </p>
-        )}
-      </div>
-      <label className="inline-flex w-fit cursor-pointer items-center rounded-full border border-black/10 px-4 py-2 text-sm font-medium text-nd-graphite hover:bg-black/5">
-        {uploading ? "Enviando..." : "Trocar imagem"}
-        <input
-          type="file"
-          accept={accept}
-          onChange={handleFileChange}
-          disabled={uploading}
-          className="hidden"
-        />
-      </label>
-    </div>
+  const menu = (compact: boolean) => (
+    <nav className="h-full overflow-y-auto bg-white py-2 text-nd-graphite">
+      {NAV.map((g) => {
+        const items = g.items.filter((it) => !q || it.label.toLowerCase().includes(q) || g.group.toLowerCase().includes(q));
+        if (items.length === 0) return null;
+        return (
+          <div key={g.group} className="mb-2">
+            {!compact && (
+              <p className="px-4 pb-1 pt-2 text-[10px] font-bold uppercase tracking-wider text-nd-graphite/45">{g.group}</p>
+            )}
+            {compact && <div className="mx-3 my-1 border-t border-black/5" />}
+            {items.map((it) => (
+              <button
+                key={it.key}
+                type="button"
+                title={it.label}
+                onClick={() => setTab(it.key)}
+                aria-current={tab === it.key ? "page" : undefined}
+                className={`flex w-full items-center gap-3 border-l-4 py-2 text-[13px] font-medium transition ${
+                  compact ? "justify-center px-0" : "px-4"
+                } ${
+                  tab === it.key
+                    ? "border-nd-green bg-nd-green/10 font-semibold text-nd-green-dark"
+                    : "border-transparent text-nd-graphite/80 hover:bg-black/5"
+                }`}
+              >
+                <NavIcon d={it.icon} />
+                {!compact && it.label}
+                {!compact && it.key === "kanban" && pending > 0 && (
+                  <span className="ml-auto rounded bg-nd-amber px-1.5 py-0.5 text-[10px] font-bold text-nd-green-dark">{pending}</span>
+                )}
+              </button>
+            ))}
+          </div>
+        );
+      })}
+    </nav>
   );
-}
 
-function Field({
-  label,
-  value,
-  onChange,
-  placeholder,
-  type = "text",
-  textarea = false,
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  placeholder?: string;
-  type?: string;
-  textarea?: boolean;
-}) {
   return (
-    <label className="block text-sm font-medium text-nd-graphite">
-      {label}
-      {textarea ? (
-        <textarea
-          value={value}
-          placeholder={placeholder}
-          onChange={(e) => onChange(e.target.value)}
-          rows={3}
-          className="mt-1 w-full rounded-lg border border-black/10 px-3 py-2 text-sm outline-none focus:border-nd-green focus:ring-1 focus:ring-nd-green"
-        />
-      ) : (
-        <input
-          type={type}
-          value={value}
-          placeholder={placeholder}
-          onChange={(e) => onChange(e.target.value)}
-          className="mt-1 w-full rounded-lg border border-black/10 px-3 py-2 text-sm outline-none focus:border-nd-green focus:ring-1 focus:ring-nd-green"
-        />
-      )}
-    </label>
+    <div className="flex h-screen flex-col overflow-hidden">
+      {/* Barra superior global (estilo ERP) */}
+      <header className="z-30 flex h-12 shrink-0 items-center gap-3 bg-nd-green-dark px-3 text-white shadow">
+        <button
+          type="button"
+          aria-label="Menu"
+          onClick={() => (window.innerWidth >= 1024 ? setCollapsed((c) => !c) : setMenuOpen(true))}
+          className="rounded p-1.5 hover:bg-white/10"
+        >
+          <NavIcon d="M4 6h16M4 12h16M4 18h16" />
+        </button>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={siteImages.logoDark} alt="Norte Drones" className="h-7 w-auto" />
+        <span className="hidden border-l border-white/25 pl-3 text-xs font-semibold tracking-wide text-white/80 sm:inline">
+          Gestão Norte Drones
+        </span>
+        <div className="relative ml-auto hidden w-64 md:block">
+          <input
+            value={menuQuery}
+            onChange={(e) => setMenuQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                const first = NAV.flatMap((g) => g.items).find((it) => it.label.toLowerCase().includes(q));
+                if (first) {
+                  setTab(first.key);
+                  setMenuQuery("");
+                }
+              }
+            }}
+            placeholder="Buscar no menu… (Enter abre)"
+            className="w-full rounded bg-white/10 px-3 py-1.5 text-xs text-white placeholder-white/50 outline-none focus:bg-white/20"
+          />
+        </div>
+        <a href="/" target="_blank" rel="noreferrer" className="rounded px-2.5 py-1.5 text-xs font-semibold hover:bg-white/10 max-md:ml-auto">
+          Ver site
+        </a>
+        <div className="flex items-center gap-2 border-l border-white/25 pl-3">
+          <span className="hidden h-7 w-7 items-center justify-center rounded-full bg-nd-amber text-xs font-bold text-nd-green-dark sm:flex">A</span>
+          <span className="hidden text-xs sm:inline">Administrador</span>
+          <button type="button" onClick={handleLogout} className="rounded px-2.5 py-1.5 text-xs font-semibold hover:bg-white/10">
+            Sair
+          </button>
+        </div>
+      </header>
+
+      <div className="flex min-h-0 flex-1">
+        {/* Menu lateral recolhível (desktop) */}
+        <aside className={`hidden shrink-0 border-r border-black/10 transition-all lg:block ${collapsed ? "w-14" : "w-56"}`}>
+          {menu(collapsed)}
+        </aside>
+        {menuOpen && (
+          <div className="fixed inset-0 z-40 lg:hidden">
+            <div className="absolute inset-0 bg-black/50" onClick={() => setMenuOpen(false)} />
+            <aside className="absolute inset-y-0 left-0 w-60 shadow-xl">{menu(false)}</aside>
+          </div>
+        )}
+
+        <div className="flex min-w-0 flex-1 flex-col">
+          {/* Abas de janelas abertas */}
+          <div className="flex shrink-0 items-end gap-0.5 overflow-x-auto border-b border-black/10 bg-nd-mist px-2 pt-1.5">
+            {openTabs.map((t) => (
+              <div
+                key={t}
+                className={`flex items-center rounded-t border border-b-0 text-xs ${
+                  tab === t ? "border-black/10 bg-white font-semibold text-nd-green-dark" : "border-transparent text-nd-graphite/70 hover:bg-black/5"
+                }`}
+              >
+                <button type="button" onClick={() => setTab(t)} className="px-3 py-2">
+                  {TITLES[t]}
+                </button>
+                {t !== "visao-geral" && (
+                  <button type="button" aria-label={`Fechar ${TITLES[t]}`} onClick={() => closeTab(t)} className="mr-1 rounded px-1.5 py-0.5 text-nd-graphite/50 hover:bg-black/10 hover:text-nd-graphite">
+                    ×
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+
+          <main className="min-h-0 flex-1 overflow-y-auto bg-white px-4 py-4 sm:px-6">
+            <div className="mx-auto max-w-7xl">
+              <p className="mb-3 text-[11px] font-medium text-nd-graphite/50">
+                Início <span className="mx-1">›</span> {NAV.find((g) => g.items.some((i) => i.key === tab))?.group}{" "}
+                <span className="mx-1">›</span> <span className="text-nd-graphite/80">{TITLES[tab]}</span>
+              </p>
+        {tab === "visao-geral" && <Overview tasks={tasks} contacts={saved} go={setTab} />}
+        {tab === "kanban" && <KanbanBoard tasks={tasks} onChange={handleTasksChange} saveState={saveState} />}
+        {tab === "financeiro" && <FinancePanel entries={entries} onChange={handleEntriesChange} saveState={finSaveState} />}
+        {tab === "premissas" && (
+          <PremissasPanel saved={saved} draft={form} setDraft={setForm} onSave={handleSaveContacts} saving={saving} message={message} />
+        )}
+        {tab === "imagens" && <ImagesPanel siteImages={siteImages} />}
+        {tab === "posts" && (
+          <>
+            <PageHeader title="Posts" description="Gere posts para redes sociais a partir dos modelos." />
+            <PostGenerator siteImages={siteImages} contacts={saved} />
+          </>
+        )}
+        {tab === "video" && (
+          <>
+            <PageHeader title="Vídeo" description="Gere vídeos curtos para Reels e Stories." />
+            <VideoGenerator siteImages={siteImages} contacts={saved} />
+          </>
+        )}
+            </div>
+          </main>
+        </div>
+      </div>
+
+      {/* Barra de status */}
+      <footer className="flex h-7 shrink-0 items-center gap-4 border-t border-black/10 bg-nd-mist px-3 text-[11px] text-nd-graphite/70">
+        <span>● Conectado</span>
+        <span className="hidden sm:inline">Usuário: Administrador</span>
+        <span className="hidden sm:inline">Pendências: {pending}</span>
+        <span className="ml-auto">
+          {saveState === "saving" ? "Salvando…" : saveState === "saved" ? "✓ Salvo" : saveState === "error" ? "Erro ao salvar" : ""}
+        </span>
+        <span>{now}</span>
+      </footer>
+    </div>
   );
 }

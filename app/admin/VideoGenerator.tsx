@@ -24,6 +24,7 @@ import { PhotoPicker, resolvePhotoSrc, type PhotoSource } from "./PhotoPicker";
 import { shareOrDownloadFile } from "./shareFile";
 import { usePhotoAdjust, useLogoAdjust } from "./usePhotoAdjust";
 import { formatPhoneBR } from "./phoneFormat";
+import { TemplatePicker } from "./TemplatePicker";
 
 const DURATION_S = 5.5;
 // Limite de segurança bem alto (não é um limite "prático") — só pra
@@ -850,23 +851,7 @@ export function VideoGenerator({
 
         <div>
           <p className="mb-2 text-sm font-medium text-nd-graphite">Modelo</p>
-          <div className="flex flex-wrap gap-2">
-            {TEMPLATES.map((t) => (
-              <button
-                key={t.key}
-                type="button"
-                disabled={recording}
-                onClick={() => setTemplate(t.key)}
-                className={`rounded-full px-4 py-2 text-sm font-medium transition disabled:opacity-50 ${
-                  template === t.key
-                    ? "bg-nd-green-dark text-white"
-                    : "bg-black/5 text-nd-graphite hover:bg-black/10"
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+          <TemplatePicker templates={TEMPLATES} value={template} onChange={setTemplate} disabled={recording} />
         </div>
 
         <div className="rounded-xl bg-black/[0.03] p-4">
@@ -894,7 +879,7 @@ export function VideoGenerator({
           <p className="mt-2 text-xs leading-relaxed text-nd-graphite/50">
             Preenchendo o telefone, aparece um cartãozinho com ícone do
             WhatsApp, o número e um QR Code que aponta direto pra esse
-            número — independente do telefone cadastrado em Contatos. Deixe
+            número — independente do telefone cadastrado em Premissas. Deixe
             em branco pra não aparecer nada.
           </p>
         </div>

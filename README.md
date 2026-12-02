@@ -26,6 +26,9 @@ Gere um segredo forte, por exemplo: `openssl rand -hex 32`.
 
 - Login único por senha em `/admin/login` (variável `ADMIN_PASSWORD`).
 - Após logar, `/admin` permite editar: WhatsApp (número + mensagem padrão), telefone, e-mail, Instagram (usuário + link), área de atuação e as imagens do site (hero, foto da seção "Sobre", logo clara e logo escura).
+- O painel tem menu lateral: **Visão geral**, **Kanban** (A realizar / Em andamento / Realizado, com arrastar e soltar), **Posts**, **Vídeo**, **Imagens** e **Financeiro** (receitas e despesas, com realizado x a realizar), **Premissas** (contatos e dados-base, todos editáveis). Todas as abas têm filtros/busca.
+- Kanban e Financeiro ficam em `site/kanban.json` e `site/finance.json` no Netlify Blobs (local: `data/kanban.json` e `data/finance.json`), pelas rotas `/api/admin/kanban` e `/api/admin/finance`.
+
 - Essas informações alimentam o site inteiro (cabeçalho, hero, seção de contato, rodapé) — não precisa editar código para trocar um número de telefone ou uma foto.
 
 ### Persistência — Netlify Blobs
